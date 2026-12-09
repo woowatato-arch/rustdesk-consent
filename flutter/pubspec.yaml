@@ -77,6 +77,9 @@ dependencies:
       url: https://github.com/rustdesk-org/uni_links
       path: uni_links
       ref: f416118d843a7e9ed117c7bb7bdc2deda5a9e86f
+  flutter_secure_storage: ^9.2.2
+  consent_core:
+    path: packages/consent_core
   uni_links_desktop: ^0.1.6 # use 0.1.6 to make flutter 3.13 works
   path: ^1.8.1
   auto_size_text: ^3.0.0
