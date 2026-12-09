@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/consent/consent_store.dart';
-import 'package:flutter_hbb/consent/pages/register_page.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:http/http.dart' as http;
 
@@ -34,7 +33,10 @@ class ConsentService {
   String? ticketUsed;
   List<AppInfo>? apps;
 
-  Timer? _timer;
+  late final SyncLoop _loop = SyncLoop(
+    tick: syncNow,
+    interval: () => _remoteActive ? kSyncActive : kSyncIdle,
+  );
   bool _syncing = false;
 
   Future<void> init() async {
@@ -60,21 +62,9 @@ class ConsentService {
   bool get _remoteActive => gFFI.serverModel.clients
       .any((c) => c.authorized && !c.disconnected);
 
-  void start() {
-    _timer?.cancel();
-    _timer = Timer(Duration.zero, _tick);
-  }
+  void start() => _loop.start();
 
-  void stop() {
-    _timer?.cancel();
-    _timer = null;
-  }
-
-  Future<void> _tick() async {
-    await syncNow();
-    if (_timer == null) return; // stopped meanwhile
-    _timer = Timer(_remoteActive ? kSyncActive : kSyncIdle, _tick);
-  }
+  void stop() => _loop.stop();
 
   Future<SyncResponse?> syncNow() async {
     if (_syncing) return latest.value;

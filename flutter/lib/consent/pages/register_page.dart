@@ -18,15 +18,6 @@ class ConsentGate extends StatelessWidget {
       );
 }
 
-String? parseRegisterLink(String? link) {
-  final u = link == null ? null : Uri.tryParse(link);
-  if (u == null || u.scheme != 'rustdeskconsent' || u.host != 'register') {
-    return null;
-  }
-  final c = u.queryParameters['code']?.trim();
-  return (c == null || c.isEmpty) ? null : c;
-}
-
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
 
@@ -55,11 +46,9 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   void _applyLink(String? link) {
-    final c = parseRegisterLink(link);
-    if (c != null && mounted) {
-      _code.text = c;
-      _submit();
-    }
+    // Pre-fill only: the person must tap 등록 themselves.
+    final c = registerLinkPrefill(link, done: _done);
+    if (c != null && mounted) setState(() => _code.text = c);
   }
 
   @override
