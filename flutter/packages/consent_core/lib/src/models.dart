@@ -32,11 +32,15 @@ class SyncRequest {
   final String? ticketUsed;
   final List<CommandResult>? results;
   final List<AppInfo>? apps;
+
+  /// This phone's current RustDesk ID; the server updates the device row if it changed.
+  final String? rustdeskId;
   const SyncRequest({
     required this.sessionOpen,
     this.ticketUsed,
     this.results,
     this.apps,
+    this.rustdeskId,
   });
 
   Map<String, dynamic> toJson() => {
@@ -44,6 +48,7 @@ class SyncRequest {
         if (ticketUsed != null) 'ticket_used': ticketUsed,
         if (results != null) 'results': results!.map((e) => e.toJson()).toList(),
         if (apps != null) 'apps': apps!.map((e) => e.toJson()).toList(),
+        if (rustdeskId != null && rustdeskId!.isNotEmpty) 'rustdesk_id': rustdeskId,
       };
 }
 
@@ -87,6 +92,9 @@ class SyncResponse {
     this.ticket,
     this.commands = const [],
   });
+
+  /// Only an explicit "active" keeps the registration; anything else ends it.
+  bool get consentActive => consent == 'active';
 
   factory SyncResponse.fromJson(Map<String, dynamic> j) => SyncResponse(
         consent: j['consent'] as String,

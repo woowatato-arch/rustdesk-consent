@@ -41,7 +41,13 @@ class ConsentClient {
       if (d is Map<String, dynamic>) parsed = d;
     } catch (_) {}
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      if (secret != null && res.statusCode == 401) {
+      // Only our own device check (body {"error":"unauthorized"}) means the
+      // secret is dead. Any other 401 (gateway, apikey, proxy) is an ordinary
+      // failed sync and is retried; wiping the secret would unregister the
+      // phone for good.
+      if (secret != null &&
+          res.statusCode == 401 &&
+          parsed['error'] == 'unauthorized') {
         await _store.clear();
         throw NotRegistered();
       }

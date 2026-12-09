@@ -136,6 +136,48 @@ void main() {
     expect(s.secret, isNull);
   });
 
+  for (final body in [
+    '{"message":"Invalid API key"}', // gateway / apikey problem, not our device check
+    '{"error":"internal"}',
+    'not json',
+    '',
+  ]) {
+    test('sync 401 without error=unauthorized keeps credentials ($body)', () async {
+      final s = FakeStore()..secret = 'sec';
+      final c = make(s, (r) async => http.Response(body, 401));
+      await expectLater(c.sync(SyncRequest(sessionOpen: false)),
+          throwsA(isA<ConsentApiException>().having((e) => e.status, 'status', 401)));
+      expect(s.secret, 'sec');
+    });
+  }
+
+  test('revoke 401 unauthorized clears store and throws NotRegistered', () async {
+    final s = FakeStore()..secret = 'sec';
+    final c = make(s, (r) async => http.Response('{"error":"unauthorized"}', 401));
+    await expectLater(c.revoke(), throwsA(isA<NotRegistered>()));
+    expect(s.secret, isNull);
+  });
+
+  test('sync sends rustdesk_id when given', () async {
+    final s = FakeStore()..secret = 'sec';
+    late http.Request seen;
+    final c = make(s, (r) async {
+      seen = r;
+      return ok({'consent': 'active', 'manager_name': '', 'consent_expires_at': '2027-01-01T00:00:00Z'});
+    });
+    await c.sync(const SyncRequest(sessionOpen: false, rustdeskId: '123456789'));
+    expect(jsonDecode(seen.body), {'session_open': false, 'rustdesk_id': '123456789'});
+  });
+
+  test('consentActive only for "active"', () {
+    SyncResponse r(String c) => SyncResponse.fromJson(
+        {'consent': c, 'manager_name': '', 'consent_expires_at': '2027-01-01T00:00:00Z'});
+    expect(r('active').consentActive, isTrue);
+    for (final c in ['revoked', 'expired', 'ACTIVE', '']) {
+      expect(r(c).consentActive, isFalse);
+    }
+  });
+
   test('sync without stored secret throws NotRegistered without network', () async {
     var called = false;
     final c = make(FakeStore(), (r) async {
