@@ -2,6 +2,9 @@
 
 > **이 저장소는 [RustDesk](https://github.com/rustdesk/rustdesk) 1.4.9를 수정한 것이며, 원본과 같은 [AGPL-3.0](LICENCE) 라이선스를 따릅니다.**
 > 원본: https://github.com/rustdesk/rustdesk (태그 1.4.9). 이 수정판은 RustDesk 개발팀과 관계가 없습니다.
+>
+> **수정 고지 (AGPL-3.0 §5(a))**: 이 저작물은 원본 RustDesk 1.4.9를 **2026-12-09**에 수정한 것입니다. 바꾼 내용은 아래 목록과 git 기록(`git log 2e02f26..`)에 있습니다.
+> *Notice (AGPL-3.0 §5(a)): this work is a modified version of RustDesk 1.4.9, modified on 2026-12-09. See the list below and the git history for the changes.*
 
 **바꾼 내용** (안드로이드 앱, 패키지 이름 `kr.consent.remote`, 앱 이름 "원격 관리(동의)")
 
