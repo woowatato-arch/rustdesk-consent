@@ -1,3 +1,21 @@
+# 원격 관리(동의) — RustDesk 1.4.9 수정판
+
+> **이 저장소는 [RustDesk](https://github.com/rustdesk/rustdesk) 1.4.9를 수정한 것이며, 원본과 같은 [AGPL-3.0](LICENCE) 라이선스를 따릅니다.**
+> 원본: https://github.com/rustdesk/rustdesk (태그 1.4.9). 이 수정판은 RustDesk 개발팀과 관계가 없습니다.
+
+**바꾼 내용** (안드로이드 앱, 패키지 이름 `kr.consent.remote`, 앱 이름 "원격 관리(동의)")
+
+- **동의 등록**: 웹에서 동의한 사람만 등록 코드(또는 `rustdeskconsent://register` 링크)로 앱을 등록합니다. 등록 전에는 원격 기능을 쓸 수 없습니다 (`flutter/lib/consent/`, `flutter/packages/consent_core/`).
+- **연결 관문**: 들어오는 연결은 관리자가 방금 "연결 시작"을 눌러 받은 허가표의 RustDesk ID와 같을 때만 허용 창을 띄우고, 아니면 창 없이 거절합니다. 매번 휴대폰에서 직접 허용해야 하며 비밀번호 접속은 쓰지 않습니다 (`approve-mode = click`).
+- **상시 알림**: 관리 중임을 알리는 알림이 상단에 항상 보이고, 누르면 관리자 이름·동의 만료일·작업 기록이 있는 상태 화면이 열립니다.
+- **동의 철회**: 앱과 웹에서 언제든 철회할 수 있고, 철회하면 연결이 바로 끊깁니다. 서버와 동기화가 끊겨도 연결을 닫습니다.
+- **원격 명령**: 연결 중에만 플레이스토어 앱 설치 화면, 앱 삭제 확인창, 설정 화면을 엽니다. 안드로이드 확인창은 우회하지 않습니다.
+- **빌드**: `.github/workflows/consent-android.yml`(arm64 APK). 원본의 자동 실행 워크플로는 수동 실행으로만 바꿨습니다.
+
+**배포 전 필수**: AGPL-3.0에 따라 APK를 다른 사람에게 배포하기 전에 이 수정판의 전체 소스를 공개 저장소로 공개해야 합니다 (이 저장소를 Public으로 바꾸거나 공개 저장소에 올리기). 서버·웹 쪽은 별도 저장소(phone-consent)의 `docs/DEPLOY.md`를 보세요.
+
+---
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •
