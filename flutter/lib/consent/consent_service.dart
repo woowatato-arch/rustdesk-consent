@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/consent/consent_store.dart';
+import 'package:flutter_hbb/consent/device_actions_channel.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:http/http.dart' as http;
@@ -47,6 +48,14 @@ class ConsentService {
     interval: () => _remoteActive ? kSyncActive : kSyncIdle,
   );
   Future<SyncResponse?>? _inflight;
+
+  /// Runs remote commands only while consent is active and a session is live.
+  late final CommandRunner _runner = CommandRunner(
+      ChannelDeviceActions(),
+      () =>
+          registered.value &&
+          latest.value?.consent == 'active' &&
+          _remoteActive);
 
   /// Prompt tickets, gate-accepted connections, used (single-use) tickets.
   final ConsentLedger _ledger = ConsentLedger();
@@ -124,6 +133,7 @@ class ConsentService {
       _watchdog.recordSuccess();
       latest.value = r;
       if (r.consent != 'active') await closeAllConnections();
+      await _runCommands(r.commands);
       await forceOptions();
       return r;
     } on NotRegistered {
@@ -136,6 +146,27 @@ class ConsentService {
       debugPrint('consent sync failed: $e');
     }
     return null;
+  }
+
+  /// Runs [cmds] one by one; results go out with the next sync.
+  Future<void> _runCommands(List<RemoteCommand> cmds) async {
+    for (final c in cmds) {
+      final status = await _runner.run(c);
+      addLog(status == 'done'
+          ? '명령 실행: ${c.kind} ${c.arg}'
+          : '명령 거절: ${c.kind} ${c.arg}');
+      pendingResults = [...?pendingResults, CommandResult(c.id, status)];
+    }
+  }
+
+  /// A session just became live: report launchable apps once (max 500).
+  Future<void> _reportApps() async {
+    try {
+      final list = await _runner.actions.listLaunchableApps();
+      apps = list.take(500).toList();
+    } catch (e) {
+      debugPrint('consent app list failed: $e');
+    }
   }
 
   /// The ticket that lets [peerId] see the "allow?" prompt right now, or null
@@ -234,7 +265,10 @@ class ConsentService {
       _watchdog.sessionEnded();
     }
     // Switch to the 5s cadence right away so a revoke cuts within ~5s.
-    if (!wasConnected && live.isNotEmpty && registered.value) start();
+    if (!wasConnected && live.isNotEmpty && registered.value) {
+      _reportApps();
+      start();
+    }
     _updateNotice();
   }
 

@@ -62,6 +62,7 @@ class MainActivity : FlutterActivity() {
             channelTag
         )
         initFlutterChannel(flutterMethodChannel!!)
+        ConsentActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
         thread {
             try {
                 setCodecInfo()

@@ -1,4 +1,5 @@
 export 'src/activity_log.dart';
+export 'src/command_runner.dart';
 export 'src/consent_client.dart';
 export 'src/consent_gate.dart';
 export 'src/consent_ledger.dart';
