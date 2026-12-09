@@ -96,6 +96,15 @@ class ConsentService {
     endedReason.value = null;
     registered.value = true;
     await forceOptions();
+    // _reset() stops the sharing service; bring it (and its always-on
+    // notification) back for the newly registered consent.
+    if (isAndroid && !gFFI.serverModel.isStart) {
+      try {
+        await gFFI.serverModel.startService();
+      } catch (e) {
+        debugPrint('consent start service failed: $e');
+      }
+    }
     start();
   }
 
