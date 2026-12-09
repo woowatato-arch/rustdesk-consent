@@ -514,7 +514,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               : isWeb
                   ? WebHomePage()
                   : isAndroid
-                      ? const ConsentGate()
+                      ? const ConsentHome()
                       : HomePage(),
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,

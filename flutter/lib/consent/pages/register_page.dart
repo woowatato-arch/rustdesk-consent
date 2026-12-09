@@ -4,17 +4,28 @@ import 'package:consent_core/consent_core.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consent/consent_service.dart';
-import 'package:flutter_hbb/mobile/pages/home_page.dart';
+import 'package:flutter_hbb/consent/pages/status_page.dart';
 import 'package:uni_links/uni_links.dart';
 
-/// Shows [RegisterPage] until a device secret exists, then the normal home.
-class ConsentGate extends StatelessWidget {
-  const ConsentGate({super.key});
+/// Shows [RegisterPage] until a device secret exists, then [StatusPage]
+/// (which links to the normal RustDesk home).
+class ConsentHome extends StatelessWidget {
+  const ConsentHome({super.key});
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
         valueListenable: ConsentService.I.registered,
-        builder: (_, ok, __) => ok ? HomePage() : const RegisterPage(),
+        builder: (_, ok, __) {
+          if (!ok) {
+            // Reset/revoked: drop anything pushed above home (e.g. HomePage).
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) {
+                Navigator.of(context).popUntil((r) => r.isFirst);
+              }
+            });
+          }
+          return ok ? const StatusPage() : const RegisterPage();
+        },
       );
 }
 

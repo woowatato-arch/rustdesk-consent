@@ -28,21 +28,44 @@ class ConsentService {
   final ValueNotifier<SyncResponse?> latest = ValueNotifier(null);
   final ValueNotifier<bool> registered = ValueNotifier(false);
 
+  /// true while at least one authorized, live remote connection exists.
+  final ValueNotifier<bool> connected = ValueNotifier(false);
+
+  /// Local work log (newest first, last 100). Device-only.
+  final ValueNotifier<List<ActivityEntry>> log = ValueNotifier(const []);
+  final ActivityLogStore _logStore = ActivityLogStore();
+  ActivityLog _log = ActivityLog();
+
   // Hooks for later tasks (command results, ticket consumption, app inventory).
   List<CommandResult>? pendingResults;
   String? ticketUsed;
   List<AppInfo>? apps;
 
   late final SyncLoop _loop = SyncLoop(
-    tick: syncNow,
+    tick: () => syncNow(),
     interval: () => _remoteActive ? kSyncActive : kSyncIdle,
   );
-  bool _syncing = false;
+  Future<SyncResponse?>? _inflight;
+
+  /// Ticket that allowed the prompt for each pending connection id.
+  final Map<int, Ticket> _promptTickets = {};
+  final Set<int> _liveIds = {};
+  bool _watching = false;
+  String? _lastNotice;
 
   Future<void> init() async {
+    _log = await _logStore.load();
+    log.value = _log.entries;
     final s = await _store.readSecret();
     registered.value = s != null && s.isNotEmpty;
     await forceOptions();
+    latest.addListener(_updateNotice);
+    registered.addListener(_updateNotice);
+    if (!_watching) {
+      _watching = true;
+      gFFI.serverModel.addListener(_onServerChanged);
+    }
+    _updateNotice();
     if (registered.value) start();
   }
 
@@ -66,42 +89,151 @@ class ConsentService {
 
   void stop() => _loop.stop();
 
-  Future<SyncResponse?> syncNow() async {
-    if (_syncing) return latest.value;
-    _syncing = true;
+  /// Syncs now. If a sync is already running, waits for it and then runs a
+  /// fresh one, so the caller always sees state fetched after its call.
+  Future<SyncResponse?> syncNow({String? ticketUsed}) async {
+    if (ticketUsed != null) this.ticketUsed = ticketUsed;
+    while (_inflight != null) {
+      await _inflight;
+    }
+    final f = _doSync();
+    _inflight = f;
+    try {
+      return await f;
+    } finally {
+      if (identical(_inflight, f)) _inflight = null;
+    }
+  }
+
+  Future<SyncResponse?> _doSync() async {
+    final used = ticketUsed, results = pendingResults, inventory = apps;
+    ticketUsed = null;
+    pendingResults = null;
+    apps = null;
     try {
       final r = await client.sync(SyncRequest(
         sessionOpen: _remoteActive,
-        ticketUsed: ticketUsed,
-        results: pendingResults,
-        apps: apps,
+        ticketUsed: used,
+        results: results,
+        apps: inventory,
       ));
-      ticketUsed = null;
-      pendingResults = null;
-      apps = null;
       latest.value = r;
+      if (r.consent != 'active') await closeAllConnections();
       await forceOptions();
       return r;
     } on NotRegistered {
-      _reset();
+      await _reset();
     } catch (e) {
+      // Not delivered: keep for the next attempt.
+      ticketUsed ??= used;
+      pendingResults ??= results;
+      apps ??= inventory;
       debugPrint('consent sync failed: $e');
-    } finally {
-      _syncing = false;
     }
     return null;
   }
 
-  /// Managed person withdraws consent from the app.
-  Future<void> revoke() async {
-    await client.revoke();
-    _reset();
+  /// The ticket that lets [peerId] see the "allow?" prompt right now, or null
+  /// (reject silently). Uses the last sync result.
+  Ticket? gateTicket(String peerId) {
+    final r = latest.value;
+    if (!registered.value || r == null) return null;
+    return ConsentGate.decide(
+                consent: r.consent,
+                ticket: r.ticket,
+                peerId: peerId,
+                now: DateTime.now()) ==
+            GateDecision.allowPrompt
+        ? r.ticket
+        : null;
   }
 
-  void _reset() {
+  void rememberPromptTicket(int connId, Ticket t) => _promptTickets[connId] = t;
+
+  Ticket? takePromptTicket(int connId) => _promptTickets.remove(connId);
+
+  /// Close every current RustDesk connection (pending or authorized).
+  Future<void> closeAllConnections() async {
+    final ids = gFFI.serverModel.clients.map((c) => c.id).toList();
+    for (final id in ids) {
+      try {
+        await bind.cmCloseConnection(connId: id);
+      } catch (e) {
+        debugPrint('consent close $id failed: $e');
+      }
+    }
+  }
+
+  void addLog(String text) {
+    _log.add(text);
+    log.value = _log.entries;
+    _logStore.save(_log).catchError((_) {});
+  }
+
+  /// Managed person withdraws consent from the app. Connections are closed
+  /// first; the local state is reset even if the server says NotRegistered.
+  Future<void> revoke() async {
+    await closeAllConnections();
+    try {
+      await client.revoke();
+    } on NotRegistered {
+      // secret already cleared by the client
+    }
+    await _reset();
+  }
+
+  Future<void> _reset() async {
     stop();
+    await closeAllConnections();
+    _promptTickets.clear();
     latest.value = null;
-    registered.value = false; // ConsentGate swaps to RegisterPage
+    _log.clear();
+    log.value = _log.entries;
+    await _logStore.clear().catchError((_) {});
+    registered.value = false; // ConsentHome swaps to RegisterPage
+  }
+
+  void _onServerChanged() {
+    final live = gFFI.serverModel.clients
+        .where((c) => c.authorized && !c.disconnected)
+        .map((c) => c.id)
+        .toSet();
+    final ended = _liveIds.difference(live);
+    final wasConnected = _liveIds.isNotEmpty;
+    for (var i = 0; i < ended.length; i++) {
+      addLog('연결 종료');
+    }
+    _liveIds
+      ..clear()
+      ..addAll(live);
+    connected.value = live.isNotEmpty;
+    // Switch to the 5s cadence right away so a revoke cuts within ~5s.
+    if (!wasConnected && live.isNotEmpty && registered.value) start();
+    _updateNotice();
+  }
+
+  void _updateNotice() {
+    if (!isAndroid) return;
+    final r = latest.value;
+    String? title, text;
+    if (registered.value) {
+      if (r == null) {
+        title = '원격 관리 앱 사용 중';
+        text = '눌러서 상태 보기';
+      } else {
+        title = consentNoticeTitle(
+            connected: connected.value,
+            managerName: r.managerName,
+            consentExpiresAt: r.consentExpiresAt);
+        text = connected.value ? '눌러서 끊기 · 동의 철회' : '눌러서 상태 보기 · 동의 철회';
+      }
+    }
+    final key = '$title|$text';
+    if (key == _lastNotice) return;
+    _lastNotice = key;
+    gFFI
+        .invokeMethod('set_consent_notification', {'title': title, 'text': text})
+        .catchError((_) => false);
   }
 
   Future<DeviceCredentials> register(String code, String model, String androidVersion) async {

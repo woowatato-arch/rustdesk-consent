@@ -204,6 +204,9 @@ class MainService : Service() {
             get() = _isStart
         val isAudioStart: Boolean
             get() = _isAudioStart
+        // consent: default notification texts set from Dart (null = RustDesk default)
+        var consentNotifyTitle: String? = null
+        var consentNotifyText: String? = null
     }
 
     private val logTag = "LOG_SERVICE"
@@ -635,8 +638,8 @@ class MainService : Service() {
             .setDefaults(Notification.DEFAULT_ALL)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentTitle(DEFAULT_NOTIFY_TITLE)
-            .setContentText(translate(DEFAULT_NOTIFY_TEXT))
+            .setContentTitle(consentNotifyTitle ?: DEFAULT_NOTIFY_TITLE)
+            .setContentText(consentNotifyText ?: translate(DEFAULT_NOTIFY_TEXT))
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setColor(ContextCompat.getColor(this, R.color.primary))
@@ -644,6 +647,9 @@ class MainService : Service() {
             .build()
         startForeground(DEFAULT_NOTIFY_ID, notification)
     }
+
+    // consent: re-post the foreground notification with the current texts
+    fun refreshConsentNotification() = createForegroundNotification()
 
     private fun loginRequestNotification(
         clientID: Int,
@@ -716,8 +722,8 @@ class MainService : Service() {
     }
 
     private fun setTextNotification(_title: String?, _text: String?) {
-        val title = _title ?: DEFAULT_NOTIFY_TITLE
-        val text = _text ?: translate(DEFAULT_NOTIFY_TEXT)
+        val title = _title ?: consentNotifyTitle ?: DEFAULT_NOTIFY_TITLE
+        val text = _text ?: consentNotifyText ?: translate(DEFAULT_NOTIFY_TEXT)
         val notification = notificationBuilder
             .clearActions()
             .setStyle(null)

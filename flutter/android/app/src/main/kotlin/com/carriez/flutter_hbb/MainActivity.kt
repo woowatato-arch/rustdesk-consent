@@ -209,6 +209,13 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "set_consent_notification" -> {
+                    val args = call.arguments as? Map<*, *>
+                    MainService.consentNotifyTitle = args?.get("title") as? String
+                    MainService.consentNotifyText = args?.get("text") as? String
+                    mainService?.refreshConsentNotification()
+                    result.success(true)
+                }
                 "cancel_notification" -> {
                     if (call.arguments is Int) {
                         val id = call.arguments as Int
