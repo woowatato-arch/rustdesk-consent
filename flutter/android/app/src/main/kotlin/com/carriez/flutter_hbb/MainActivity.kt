@@ -62,6 +62,7 @@ class MainActivity : FlutterActivity() {
             channelTag
         )
         initFlutterChannel(flutterMethodChannel!!)
+        ConsentActions(this).register(flutterEngine.dartExecutor.binaryMessenger)
         thread {
             try {
                 setCodecInfo()
@@ -106,10 +107,15 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         Log.e(logTag, "onDestroy")
+        // consent: the Dart consent checks die with this engine; fail closed
+        val consentFailClosed = !isChangingConfigurations &&
+            (MainService.consentSessionLive || MainService.isStart)
         mainService?.let {
+            if (consentFailClosed) it.destroy()
             unbindService(serviceConnection)
         }
         super.onDestroy()
+        if (consentFailClosed) android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     private val serviceConnection = object : ServiceConnection {
@@ -207,6 +213,14 @@ class MainActivity : FlutterActivity() {
                             mapOf("name" to "input", "value" to InputService.isOpen.toString())
                         )
                     }
+                    result.success(true)
+                }
+                "set_consent_notification" -> {
+                    val args = call.arguments as? Map<*, *>
+                    MainService.consentNotifyTitle = args?.get("title") as? String
+                    MainService.consentNotifyText = args?.get("text") as? String
+                    MainService.consentSessionLive = args?.get("connected") == true
+                    mainService?.refreshConsentNotification()
                     result.success(true)
                 }
                 "cancel_notification" -> {

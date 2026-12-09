@@ -1,0 +1,14 @@
+name: consent_core
+description: Pure-Dart client for the consent registration/sync API.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  http: ^1.2.0
+
+dev_dependencies:
+  test: ^1.25.0
+  fake_async: ^1.3.1

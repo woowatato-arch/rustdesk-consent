@@ -204,6 +204,11 @@ class MainService : Service() {
             get() = _isStart
         val isAudioStart: Boolean
             get() = _isAudioStart
+        // consent: default notification texts set from Dart (null = RustDesk default)
+        var consentNotifyTitle: String? = null
+        var consentNotifyText: String? = null
+        // consent: a remote session is live (set from Dart)
+        @Volatile var consentSessionLive = false
     }
 
     private val logTag = "LOG_SERVICE"
@@ -489,6 +494,7 @@ class MainService : Service() {
         mediaProjection = null
         checkMediaPermission()
         stopForeground(true)
+        consentInForeground = false
         stopService(Intent(this, FloatingWindowService::class.java))
         stopSelf()
     }
@@ -617,7 +623,7 @@ class MainService : Service() {
     }
 
     @SuppressLint("UnspecifiedImmutableFlag")
-    private fun createForegroundNotification() {
+    private fun createForegroundNotification(consentRefresh: Boolean = false) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             action = Intent.ACTION_MAIN
@@ -635,14 +641,26 @@ class MainService : Service() {
             .setDefaults(Notification.DEFAULT_ALL)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentTitle(DEFAULT_NOTIFY_TITLE)
-            .setContentText(translate(DEFAULT_NOTIFY_TEXT))
+            .setContentTitle(consentNotifyTitle ?: DEFAULT_NOTIFY_TITLE)
+            .setContentText(consentNotifyText ?: translate(DEFAULT_NOTIFY_TEXT))
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
             .setColor(ContextCompat.getColor(this, R.color.primary))
             .setWhen(System.currentTimeMillis())
             .build()
+        if (consentRefresh) {
+            notificationManager.notify(DEFAULT_NOTIFY_ID, notification)
+            return
+        }
         startForeground(DEFAULT_NOTIFY_ID, notification)
+        consentInForeground = true
+    }
+
+    // consent: update the posted notification text; never startForeground here
+    // (ForegroundServiceStartNotAllowedException from background on Android 12+)
+    private var consentInForeground = false
+    fun refreshConsentNotification() {
+        if (consentInForeground) createForegroundNotification(consentRefresh = true)
     }
 
     private fun loginRequestNotification(
@@ -716,8 +734,8 @@ class MainService : Service() {
     }
 
     private fun setTextNotification(_title: String?, _text: String?) {
-        val title = _title ?: DEFAULT_NOTIFY_TITLE
-        val text = _text ?: translate(DEFAULT_NOTIFY_TEXT)
+        val title = _title ?: consentNotifyTitle ?: DEFAULT_NOTIFY_TITLE
+        val text = _text ?: consentNotifyText ?: translate(DEFAULT_NOTIFY_TEXT)
         val notification = notificationBuilder
             .clearActions()
             .setStyle(null)
