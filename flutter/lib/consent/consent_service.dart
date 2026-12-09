@@ -30,6 +30,9 @@ class ConsentService {
   final ValueNotifier<SyncResponse?> latest = ValueNotifier(null);
   final ValueNotifier<bool> registered = ValueNotifier(false);
 
+  /// Why the app was unregistered by a sync (shown on the register screen).
+  final ValueNotifier<String?> endedReason = ValueNotifier(null);
+
   /// true while at least one authorized, live remote connection exists.
   final ValueNotifier<bool> connected = ValueNotifier(false);
 
@@ -90,6 +93,7 @@ class ConsentService {
   }
 
   Future<void> onRegistered() async {
+    endedReason.value = null;
     registered.value = true;
     await forceOptions();
     start();
@@ -129,10 +133,23 @@ class ConsentService {
         ticketUsed: used,
         results: results,
         apps: inventory,
+        rustdeskId: await _myRustdeskId(),
       ));
       _watchdog.recordSuccess();
       latest.value = r;
-      if (r.consent != 'active') await closeAllConnections();
+      if (!r.consentActive) {
+        // Explicit answer from a successful sync: revoked on the web, ended
+        // by the manager, or expired. Cut connections and unregister so the
+        // app goes back to the registration screen. (A 5xx or network error
+        // never reaches here: it is caught below and retried.)
+        await closeAllConnections();
+        endedReason.value = r.consent == 'expired'
+            ? '동의 기간이 끝나 관리가 종료되었습니다. 다시 관리하려면 새 동의가 필요합니다.'
+            : '동의가 철회되어 관리가 종료되었습니다.';
+        await _store.clear();
+        await _reset();
+        return r;
+      }
       await _runCommands(r.commands);
       await forceOptions();
       return r;
@@ -242,6 +259,24 @@ class ConsentService {
     log.value = _log.entries;
     await _logStore.clear().catchError((_) {});
     registered.value = false; // ConsentHome swaps to RegisterPage
+    // Nothing is managed any more: stop the sharing service, which also
+    // removes its always-on notification.
+    if (isAndroid && gFFI.serverModel.isStart) {
+      try {
+        await gFFI.serverModel.stopService();
+      } catch (e) {
+        debugPrint('consent stop service failed: $e');
+      }
+    }
+  }
+
+  Future<String?> _myRustdeskId() async {
+    try {
+      final id = await bind.mainGetMyId();
+      return id.isEmpty ? null : id;
+    } catch (_) {
+      return null;
+    }
   }
 
   void _onServerChanged() {

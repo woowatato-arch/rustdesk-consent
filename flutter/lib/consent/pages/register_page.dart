@@ -71,8 +71,12 @@ class _RegisterPageState extends State<RegisterPage> {
 
   String _message(Object e) {
     if (e is ConsentApiException) {
-      if (e.status == 404) return '코드를 찾을 수 없습니다. 다시 확인해 주세요.';
-      if (e.status == 410) return '이미 사용했거나 만료된 코드입니다.';
+      if (e.status == 404) {
+        return '코드를 찾을 수 없습니다. 다시 확인하거나, 동의 링크를 다시 열어 새 코드를 받으세요.';
+      }
+      if (e.status == 410) {
+        return '이미 사용했거나 만료된 코드입니다. 동의 링크를 다시 열어 새 코드를 받으세요.';
+      }
     }
     return '등록하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.';
   }
@@ -107,6 +111,16 @@ class _RegisterPageState extends State<RegisterPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              ValueListenableBuilder<String?>(
+                valueListenable: ConsentService.I.endedReason,
+                builder: (_, reason, __) => reason == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Text(reason,
+                            style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+              ),
               const Text('관리자에게 받은 등록 코드를 입력하세요.'),
               const SizedBox(height: 16),
               TextField(
