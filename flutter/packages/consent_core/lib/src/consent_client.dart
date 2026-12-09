@@ -16,7 +16,11 @@ class ConsentClient {
   final http.Client _http;
   final CredentialStore _store;
 
-  ConsentClient(this.baseUrl, this.anonKey, this._http, this._store);
+  /// Per-request limit; a hung request counts as a failed sync.
+  final Duration timeout;
+
+  ConsentClient(this.baseUrl, this.anonKey, this._http, this._store,
+      {this.timeout = const Duration(seconds: 10)});
 
   Uri _u(String fn) => Uri.parse('$baseUrl/$fn');
 
@@ -30,7 +34,7 @@ class ConsentClient {
         if (secret != null) 'authorization': 'Device $secret',
       },
       body: jsonEncode(body),
-    );
+    ).timeout(timeout);
     Map<String, dynamic> parsed = {};
     try {
       final d = jsonDecode(utf8.decode(res.bodyBytes));

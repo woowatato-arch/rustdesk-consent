@@ -6,6 +6,7 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/consent/consent_store.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/server_model.dart';
 import 'package:http/http.dart' as http;
 
 const String _kApiBase = String.fromEnvironment('CONSENT_API_BASE');
@@ -47,8 +48,11 @@ class ConsentService {
   );
   Future<SyncResponse?>? _inflight;
 
-  /// Ticket that allowed the prompt for each pending connection id.
-  final Map<int, Ticket> _promptTickets = {};
+  /// Prompt tickets, gate-accepted connections, used (single-use) tickets.
+  final ConsentLedger _ledger = ConsentLedger();
+
+  /// Fail closed: a live session with no successful sync for 20 s is cut.
+  late final SyncWatchdog _watchdog = SyncWatchdog(onStale: _onSyncLost);
   final Set<int> _liveIds = {};
   bool _watching = false;
   String? _lastNotice;
@@ -117,6 +121,7 @@ class ConsentService {
         results: results,
         apps: inventory,
       ));
+      _watchdog.recordSuccess();
       latest.value = r;
       if (r.consent != 'active') await closeAllConnections();
       await forceOptions();
@@ -134,23 +139,38 @@ class ConsentService {
   }
 
   /// The ticket that lets [peerId] see the "allow?" prompt right now, or null
-  /// (reject silently). Uses the last sync result.
+  /// (reject silently). Uses the last sync result; used tickets never count.
   Ticket? gateTicket(String peerId) {
     final r = latest.value;
     if (!registered.value || r == null) return null;
-    return ConsentGate.decide(
-                consent: r.consent,
-                ticket: r.ticket,
-                peerId: peerId,
-                now: DateTime.now()) ==
-            GateDecision.allowPrompt
-        ? r.ticket
-        : null;
+    return _ledger.promptTicket(
+        consent: r.consent, ticket: r.ticket, peerId: peerId, now: DateTime.now());
   }
 
-  void rememberPromptTicket(int connId, Ticket t) => _promptTickets[connId] = t;
+  void rememberPromptTicket(int connId, Ticket t) =>
+      _ledger.rememberPrompt(connId, t);
 
-  Ticket? takePromptTicket(int connId) => _promptTickets.remove(connId);
+  /// Accept tapped for [c]: allowed only via a remembered, still valid ticket.
+  AcceptResult accept(Client c) => _ledger.accept(
+      connId: c.id,
+      consent: registered.value ? (latest.value?.consent ?? '') : '',
+      peerId: c.peerId,
+      now: DateTime.now());
+
+  /// [c] arrived already authorized: allowed only if accepted through the
+  /// gate, or (no tap happened) with a valid unused cached ticket.
+  AcceptResult admitAuthorized(Client c) => _ledger.admitAuthorized(
+      connId: c.id,
+      consent: registered.value ? (latest.value?.consent ?? '') : '',
+      ticket: latest.value?.ticket,
+      peerId: c.peerId,
+      now: DateTime.now());
+
+  void _onSyncLost() {
+    if (_liveIds.isEmpty) return;
+    addLog('연결 종료(동기화 실패)');
+    closeAllConnections();
+  }
 
   /// Close every current RustDesk connection (pending or authorized).
   Future<void> closeAllConnections() async {
@@ -185,7 +205,7 @@ class ConsentService {
   Future<void> _reset() async {
     stop();
     await closeAllConnections();
-    _promptTickets.clear();
+    _ledger.reset();
     latest.value = null;
     _log.clear();
     log.value = _log.entries;
@@ -207,6 +227,12 @@ class ConsentService {
       ..clear()
       ..addAll(live);
     connected.value = live.isNotEmpty;
+    _ledger.retainOnly(gFFI.serverModel.clients.map((c) => c.id).toSet());
+    if (live.isNotEmpty) {
+      _watchdog.sessionStarted();
+    } else {
+      _watchdog.sessionEnded();
+    }
     // Switch to the 5s cadence right away so a revoke cuts within ~5s.
     if (!wasConnected && live.isNotEmpty && registered.value) start();
     _updateNotice();
@@ -228,11 +254,13 @@ class ConsentService {
         text = connected.value ? '눌러서 끊기 · 동의 철회' : '눌러서 상태 보기 · 동의 철회';
       }
     }
-    final key = '$title|$text';
+    final key = '$title|$text|${connected.value}';
     if (key == _lastNotice) return;
     _lastNotice = key;
+    // `connected` lets the native side fail closed if this engine dies.
     gFFI
-        .invokeMethod('set_consent_notification', {'title': title, 'text': text})
+        .invokeMethod('set_consent_notification',
+            {'title': title, 'text': text, 'connected': connected.value})
         .catchError((_) => false);
   }
 

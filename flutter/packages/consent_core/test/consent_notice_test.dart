@@ -22,4 +22,9 @@ void main() {
   test('formatLocalDate pads month and day', () {
     expect(formatLocalDate(DateTime(2027, 1, 9, 12).toUtc()), '2027-01-09');
   });
+
+  test('allow-dialog tip names the manager', () {
+    expect(consentPromptTip('홍길동'),
+        "관리자 홍길동님의 연결 요청입니다. 관리자가 방금 '연결 시작'을 눌렀을 때만 허용하세요.");
+  });
 }

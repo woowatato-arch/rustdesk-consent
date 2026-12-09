@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:fake_async/fake_async.dart';
 
 import 'package:consent_core/consent_core.dart';
 import 'package:http/http.dart' as http;
@@ -162,5 +165,21 @@ void main() {
     expect(seen.url.toString(), '$base/revoke-consent');
     expect(seen.headers['authorization'], 'Device sec');
     expect(s.secret, isNull);
+  });
+
+  test('sync times out after 10s when the server never answers', () {
+    fakeAsync((fa) {
+      final s = FakeStore()..secret = 'sec';
+      final c = make(s, (r) => Completer<http.Response>().future);
+      Object? err;
+      c.sync(const SyncRequest(sessionOpen: true)).then((_) {}, onError: (Object e) {
+        err = e;
+      });
+      fa.elapse(const Duration(seconds: 9));
+      expect(err, isNull);
+      fa.elapse(const Duration(seconds: 1));
+      expect(err, isA<TimeoutException>());
+      expect(s.secret, 'sec');
+    });
   });
 }

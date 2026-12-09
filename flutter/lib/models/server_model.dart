@@ -619,7 +619,7 @@ class ServerModel with ChangeNotifier {
                   ? "Terminal"
                   : "Share screen",
       'Do you accept?',
-      'android_new_connection_tip',
+      isAndroid ? consentDialogTip() : 'android_new_connection_tip',
       () => sendLoginResponse(client, false),
       () => sendLoginResponse(client, true),
     );
@@ -694,9 +694,9 @@ class ServerModel with ChangeNotifier {
   }
 
   void sendLoginResponse(Client client, bool res) async {
+    if (res && isAndroid && !await consentOnAccepted(client)) res = false;
     if (res) {
       bind.cmLoginRes(connId: client.id, res: res);
-      if (isAndroid) consentOnAccepted(client);
       if (!client.isFileTransfer && !client.isTerminal) {
         parent.target?.invokeMethod("start_capture");
       }

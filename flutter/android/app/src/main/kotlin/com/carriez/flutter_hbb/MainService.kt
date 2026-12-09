@@ -207,6 +207,8 @@ class MainService : Service() {
         // consent: default notification texts set from Dart (null = RustDesk default)
         var consentNotifyTitle: String? = null
         var consentNotifyText: String? = null
+        // consent: a remote session is live (set from Dart)
+        @Volatile var consentSessionLive = false
     }
 
     private val logTag = "LOG_SERVICE"
@@ -492,6 +494,7 @@ class MainService : Service() {
         mediaProjection = null
         checkMediaPermission()
         stopForeground(true)
+        consentInForeground = false
         stopService(Intent(this, FloatingWindowService::class.java))
         stopSelf()
     }
@@ -620,7 +623,7 @@ class MainService : Service() {
     }
 
     @SuppressLint("UnspecifiedImmutableFlag")
-    private fun createForegroundNotification() {
+    private fun createForegroundNotification(consentRefresh: Boolean = false) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             action = Intent.ACTION_MAIN
@@ -645,11 +648,20 @@ class MainService : Service() {
             .setColor(ContextCompat.getColor(this, R.color.primary))
             .setWhen(System.currentTimeMillis())
             .build()
+        if (consentRefresh) {
+            notificationManager.notify(DEFAULT_NOTIFY_ID, notification)
+            return
+        }
         startForeground(DEFAULT_NOTIFY_ID, notification)
+        consentInForeground = true
     }
 
-    // consent: re-post the foreground notification with the current texts
-    fun refreshConsentNotification() = createForegroundNotification()
+    // consent: update the posted notification text; never startForeground here
+    // (ForegroundServiceStartNotAllowedException from background on Android 12+)
+    private var consentInForeground = false
+    fun refreshConsentNotification() {
+        if (consentInForeground) createForegroundNotification(consentRefresh = true)
+    }
 
     private fun loginRequestNotification(
         clientID: Int,
