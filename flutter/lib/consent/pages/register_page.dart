@@ -78,7 +78,8 @@ class _RegisterPageState extends State<RegisterPage> {
         return '이미 사용했거나 만료된 코드입니다. 동의 링크를 다시 열어 새 코드를 받으세요.';
       }
     }
-    return '등록하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.';
+    final detail = e.toString();
+    return '등록하지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.\n(${detail.length > 120 ? detail.substring(0, 120) : detail})';
   }
 
   Future<void> _submit() async {
@@ -121,7 +122,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             style: const TextStyle(fontWeight: FontWeight.bold)),
                       ),
               ),
-              const Text('관리자에게 받은 등록 코드를 입력하세요.'),
+              const Text('동의 화면에 나온 등록 코드를 입력하세요.'),
               const SizedBox(height: 16),
               TextField(
                 controller: _code,
