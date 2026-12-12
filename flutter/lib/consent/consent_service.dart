@@ -10,8 +10,28 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:http/http.dart' as http;
 
-const String _kApiBase = String.fromEnvironment('CONSENT_API_BASE');
-const String _kAnonKey = String.fromEnvironment('CONSENT_ANON_KEY');
+const String _kApiBaseEnv = String.fromEnvironment('CONSENT_API_BASE');
+const String _kAnonKeyEnv = String.fromEnvironment('CONSENT_ANON_KEY');
+
+// The project address and publishable key are public values, so they are built
+// in. Build secrets pasted by hand can carry hidden characters or typos, which
+// make every request fail before it leaves the phone. A build value is used only
+// for a different, well-formed project (e.g. a test project).
+const String _kDefaultApiBase =
+    'https://egjfgurfdpxonaabflvu.supabase.co/functions/v1';
+const String _kDefaultKey = 'sb_publishable_Un2-pUq7dqVhOrLd5bEd3A_fLc8XgzM';
+
+String _clean(String v) => v.replaceAll(RegExp(r'[^\x21-\x7E]'), '');
+
+String get _kApiBase {
+  final b = _clean(_kApiBaseEnv).replaceAll(RegExp(r'/+$'), '');
+  return RegExp(r'^https://[a-z0-9]{20}\.supabase\.co/functions/v1$').hasMatch(b)
+      ? b
+      : _kDefaultApiBase;
+}
+
+String get _kAnonKey =>
+    _kApiBase == _kDefaultApiBase ? _kDefaultKey : _clean(_kAnonKeyEnv);
 
 const Duration kSyncActive = Duration(seconds: 5);
 const Duration kSyncIdle = Duration(seconds: 60);
